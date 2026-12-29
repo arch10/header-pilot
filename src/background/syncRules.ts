@@ -1,5 +1,6 @@
 import { setState } from '../storage';
 import type { AppState, HeaderRule } from '../types';
+import { isHeaderRule } from '../validation';
 
 export const ALL_RESOURCE_TYPES: chrome.declarativeNetRequest.ResourceType[] = [
   chrome.declarativeNetRequest.ResourceType.MAIN_FRAME,
@@ -22,7 +23,7 @@ export function computeEffectiveRules(state: AppState): HeaderRule[] {
   const activeProfile = state.profiles.find((p) => p.id === state.activeProfileId);
   if (!activeProfile) return [];
   // Response-header modification is disabled for now — inert until re-enabled.
-  return activeProfile.rules.filter((r) => r.enabled && r.target === 'request');
+  return activeProfile.rules.filter((r) => isHeaderRule(r) && r.enabled && r.target === 'request');
 }
 
 function buildConditionBase(): Pick<chrome.declarativeNetRequest.RuleCondition, 'resourceTypes'> {
@@ -72,10 +73,51 @@ function buildDnrRulesForHeaderRule(
   return { dnrRules, nextId: id };
 }
 
-export interface SyncResult {
-  dnrRuleMap: Record<string, number[]>;
-  nextDnrRuleId: number;
-  lastSyncError: string | null;
+export type SyncResult = Pick<
+  AppState,
+  'dnrRuleMap' | 'nextDnrRuleId' | 'lastSyncError' | 'ruleErrors'
+>;
+
+interface PendingRule {
+  ruleId: string;
+  dnrRule: chrome.declarativeNetRequest.Rule;
+}
+
+function errorMessage(err: unknown): string {
+  return err instanceof Error ? err.message : String(err);
+}
+
+/**
+ * Chrome rejects a whole update if any single rule is invalid, which would leave
+ * the previous rules live. When that happens, clear them and add one at a time
+ * so only the offending rules are left out.
+ */
+async function applyRules(
+  removeRuleIds: number[],
+  pending: PendingRule[],
+): Promise<{ applied: PendingRule[]; ruleErrors: Record<string, string> }> {
+  try {
+    await chrome.declarativeNetRequest.updateDynamicRules({
+      removeRuleIds,
+      addRules: pending.map((p) => p.dnrRule),
+    });
+    return { applied: pending, ruleErrors: {} };
+  } catch {
+    await chrome.declarativeNetRequest.updateDynamicRules({ removeRuleIds });
+  }
+
+  const applied: PendingRule[] = [];
+  const ruleErrors: Record<string, string> = {};
+  for (const item of pending) {
+    try {
+      await chrome.declarativeNetRequest.updateDynamicRules({ addRules: [item.dnrRule] });
+      applied.push(item);
+    } catch (err) {
+      // The DNR id in Chrome's message means nothing to the user.
+      ruleErrors[item.ruleId] = errorMessage(err).replace(/^Rule with id \d+ /, 'Rule ');
+    }
+  }
+  return { applied, ruleErrors };
 }
 
 export async function syncRules(state: AppState): Promise<SyncResult> {
@@ -92,43 +134,38 @@ export async function syncRules(state: AppState): Promise<SyncResult> {
   // Allocate above both our own counter and any observed live IDs, so if a
   // remove-then-add gets reordered we still don't collide.
   let nextId = Math.max(state.nextDnrRuleId, highestExistingId + 1);
-  const dnrRuleMap: Record<string, number[]> = {};
-  const addRules: chrome.declarativeNetRequest.Rule[] = [];
+  const pending: PendingRule[] = [];
 
   for (const rule of effective) {
+    if (!rule.name) continue;
     if (rule.operation !== 'remove' && !rule.value) continue;
-    if (rule.scope === 'patterns' && (!rule.patterns || rule.patterns.length === 0)) continue;
 
     const { dnrRules, nextId: newNextId } = buildDnrRulesForHeaderRule(rule, nextId);
     nextId = newNextId;
-    if (dnrRules.length > 0) {
-      dnrRuleMap[rule.id] = dnrRules.map((r) => r.id);
-      addRules.push(...dnrRules);
-    }
+    pending.push(...dnrRules.map((dnrRule) => ({ ruleId: rule.id, dnrRule })));
   }
 
-  let lastSyncError: string | null = null;
   try {
-    await chrome.declarativeNetRequest.updateDynamicRules({
-      removeRuleIds,
-      addRules,
-    });
+    const { applied, ruleErrors } = await applyRules(removeRuleIds, pending);
+    const dnrRuleMap: Record<string, number[]> = {};
+    for (const { ruleId, dnrRule } of applied) {
+      dnrRuleMap[ruleId] = [...(dnrRuleMap[ruleId] ?? []), dnrRule.id];
+    }
+    return { dnrRuleMap, nextDnrRuleId: nextId, lastSyncError: null, ruleErrors };
   } catch (err) {
-    lastSyncError = err instanceof Error ? err.message : String(err);
-    // Roll back to the previous mapping/id allocator since the update failed.
+    // Not even the old rules could be removed, so the previous bookkeeping still holds.
     return {
       dnrRuleMap: state.dnrRuleMap,
       nextDnrRuleId: state.nextDnrRuleId,
-      lastSyncError,
+      lastSyncError: errorMessage(err),
+      ruleErrors: {},
     };
   }
-
-  return { dnrRuleMap, nextDnrRuleId: nextId, lastSyncError };
 }
 
 /**
  * Runs syncRules against the latest persisted state and writes the resulting
- * dnrRuleMap/nextDnrRuleId/lastSyncError back to storage. Safe to call from any
+ * dnrRuleMap/nextDnrRuleId/lastSyncError/ruleErrors back to storage. Safe to call from any
  * trigger (storage change, onStartup, onInstalled) — always re-reads state fresh
  * since the service worker is ephemeral and must not cache state across events.
  */

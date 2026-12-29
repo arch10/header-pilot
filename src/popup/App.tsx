@@ -38,6 +38,7 @@ export default function App({ initialState }: AppProps) {
         {activeProfile && (
           <RuleList
             rules={activeProfile.rules}
+            ruleErrors={state.ruleErrors ?? {}}
             onAddRule={() => update((s) => ops.addRule(s).state)}
             onUpdateRule={(ruleId, patch) => update((s) => ops.updateRule(s, ruleId, patch))}
             onDeleteRule={(ruleId) => update((s) => ops.deleteRule(s, ruleId))}

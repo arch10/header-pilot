@@ -2,6 +2,7 @@ import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { getState } from '../storage';
 import App from './App';
+import { ErrorBoundary } from './components/ErrorBoundary';
 import './popup.css';
 
 const rootElement = document.getElementById('root');
@@ -16,7 +17,9 @@ const root = createRoot(rootElement);
 initialStatePromise.then((initialState) => {
   root.render(
     <StrictMode>
-      <App initialState={initialState} />
+      <ErrorBoundary>
+        <App initialState={initialState} />
+      </ErrorBoundary>
     </StrictMode>,
   );
 });

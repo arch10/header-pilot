@@ -4,6 +4,7 @@ import { RuleRow } from './RuleRow';
 
 interface Props {
   rules: HeaderRule[];
+  ruleErrors: Record<string, string>;
   onAddRule: () => void;
   onUpdateRule: (ruleId: string, patch: Partial<HeaderRule>) => void;
   onDeleteRule: (ruleId: string) => void;
@@ -14,6 +15,7 @@ interface Props {
 
 export function RuleList({
   rules,
+  ruleErrors,
   onAddRule,
   onUpdateRule,
   onDeleteRule,
@@ -33,6 +35,7 @@ export function RuleList({
           <RuleRow
             key={rule.id}
             rule={rule}
+            error={ruleErrors[rule.id]}
             onUpdate={(patch) => onUpdateRule(rule.id, patch)}
             onDelete={() => onDeleteRule(rule.id)}
             onAddPattern={(value) => onAddPattern(rule.id, value)}

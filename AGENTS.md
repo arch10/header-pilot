@@ -45,11 +45,17 @@ mode) to actually exercise a change.
   cleanup survives worker restarts.
   - The background's `storage.onChanged` listener compares an old/new
     "rules signature" (globalEnabled + activeProfileId + profiles) to
-    avoid re-syncing when only `dnrRuleMap`/`nextDnrRuleId`/`lastSyncError`
-    changed (i.e. its own write echoing back). Don't remove this guard
-    without understanding it — removing it reintroduces an infinite
+    avoid re-syncing when only `dnrRuleMap`/`nextDnrRuleId`/`lastSyncError`/
+    `ruleErrors` changed (i.e. its own write echoing back). Don't remove this
+    guard without understanding it — removing it reintroduces an infinite
     resync loop.
-  - Patterns/rules with an empty value are filtered out before building
+  - Chrome rejects a whole DNR update if one rule is invalid. `applyRules`
+    then re-adds rules one at a time so the valid ones still apply, and
+    records the rejects in `ruleErrors` (shown on the rule's row).
+    `lastSyncError` is only for failures not tied to a rule.
+  - Syncs run through a promise queue in `index.ts`: overlapping syncs would
+    allocate the same DNR IDs. It only orders in-flight work; it isn't state.
+  - Patterns/rules with an empty name or value are filtered out before building
     DNR rules rather than synced and left to error, so half-filled-in UI
     state doesn't surface a scary error banner.
 - **Popup** (`src/popup/`): React UI that reads/writes `chrome.storage.local`
@@ -59,6 +65,9 @@ mode) to actually exercise a change.
   for inline regex validation before save. Only the *active* profile's
   rules are ever applied — editing an inactive profile must have zero
   network effect.
+  Whether a pattern is a regex is the user's explicit choice (`isRegex`);
+  never infer it from the text, since `?` and `+` are normal in URLs.
+  Imported data must pass `isHeaderRule` (`src/validation.ts`).
 - **Styling**: single `src/popup/popup.css`, CSS custom properties for
   theming (light via `:root`, dark via `@media (prefers-color-scheme: dark)`).
   Solid blue accent (no gradients). Entrance animations

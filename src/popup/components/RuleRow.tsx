@@ -5,6 +5,7 @@ import { PatternEditor } from './PatternEditor';
 
 interface Props {
   rule: HeaderRule;
+  error?: string;
   onUpdate: (patch: Partial<HeaderRule>) => void;
   onDelete: () => void;
   onAddPattern: (value?: string) => void;
@@ -47,6 +48,7 @@ function useDebouncedField(externalValue: string, commit: (value: string) => voi
 
 export function RuleRow({
   rule,
+  error,
   onUpdate,
   onDelete,
   onAddPattern,
@@ -94,6 +96,11 @@ export function RuleRow({
           <FiX />
         </button>
       </div>
+      {error && (
+        <div className="rule-error" role="alert">
+          Not applied: {error}
+        </div>
+      )}
       <div className="scope-toggle">
         <label className={`scope-chip ${rule.scope === 'all' ? 'active' : ''}`}>
           <input

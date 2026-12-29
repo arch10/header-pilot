@@ -29,10 +29,17 @@ async function updateToolbarIcon(state: AppState): Promise<void> {
   await chrome.action.setIcon({ path: state.globalEnabled ? ICONS_ENABLED : ICONS_DISABLED });
 }
 
-async function runSync(): Promise<void> {
-  const state = await getState();
-  const synced = await resyncFromStorage(state);
-  await updateToolbarIcon(synced);
+// Overlapping syncs would allocate the same DNR ids and undo each other's work, so
+// run them in order. Safe to lose with the worker: every sync re-reads storage.
+let syncQueue: Promise<void> = Promise.resolve();
+
+function runSync(): Promise<void> {
+  const run = syncQueue.then(async () => {
+    const synced = await resyncFromStorage(await getState());
+    await updateToolbarIcon(synced);
+  });
+  syncQueue = run.catch(() => {});
+  return run;
 }
 
 chrome.runtime.onInstalled.addListener(() => {
@@ -47,8 +54,8 @@ chrome.runtime.onStartup.addListener(() => {
 });
 
 subscribe((newState, oldState) => {
-  // A resync writes dnrRuleMap/nextDnrRuleId/lastSyncError back to storage, which
-  // re-fires onChanged. If only those bookkeeping fields changed (not the rules
+  // A resync writes its bookkeeping (dnrRuleMap, ruleErrors, etc.) back to storage,
+  // which re-fires onChanged. If only those bookkeeping fields changed (not the rules
   // that actually matter), skip re-syncing to avoid looping forever.
   if (oldState && rulesSignature(newState) === rulesSignature(oldState)) {
     void updateToolbarIcon(newState);

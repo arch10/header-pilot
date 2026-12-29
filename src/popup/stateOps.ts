@@ -1,4 +1,5 @@
 import type { AppState, HeaderRule, Profile, UrlPattern } from '../types';
+import { isHeaderRule } from '../validation';
 
 function newRule(): HeaderRule {
   return {
@@ -126,6 +127,13 @@ export function switchProfile(state: AppState, profileId: string): AppState {
 
 export function toggleGlobalEnabled(state: AppState): AppState {
   return { ...state, globalEnabled: !state.globalEnabled };
+}
+
+export function removeInvalidRules(state: AppState): AppState {
+  return {
+    ...state,
+    profiles: state.profiles.map((p) => ({ ...p, rules: p.rules.filter(isHeaderRule) })),
+  };
 }
 
 export function importProfiles(state: AppState, imported: Profile[]): AppState {
