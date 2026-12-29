@@ -580,15 +580,15 @@ option {
   right: 9px;
 }
 
-.scope-toggle {
+.segmented {
   display: inline-flex;
-  margin-left: auto;
+  align-self: flex-start;
   padding: 2px;
   border-radius: 999px;
   background: var(--field);
 }
 
-.scope-chip,
+.segment,
 .pattern-regex-toggle {
   position: relative;
   display: inline-flex;
@@ -604,12 +604,12 @@ option {
     color var(--ease);
 }
 
-.scope-chip {
+.segment {
   height: 22px;
   padding: 0 10px;
 }
 
-.scope-chip input,
+.segment input,
 .pattern-regex-toggle input {
   position: absolute;
   inset: 0;
@@ -618,18 +618,18 @@ option {
   cursor: pointer;
 }
 
-.scope-chip:has(:focus-visible),
+.segment:has(:focus-visible),
 .pattern-regex-toggle:has(:focus-visible) {
   outline: 2px solid var(--accent-text);
   outline-offset: 1px;
 }
 
-.scope-chip:hover,
+.segment:hover,
 .pattern-regex-toggle:hover {
   color: var(--text);
 }
 
-.scope-chip.active {
+.segment.active {
   background: var(--surface);
   box-shadow: 0 0 0 1px var(--line);
   color: var(--text);
@@ -827,10 +827,15 @@ option {
 }
 
 .rule-row-disabled .operation,
-.rule-row-disabled .scope-toggle,
+.rule-row-disabled .segmented,
 .rule-row-disabled .header-fields,
 .rule-row-disabled .pattern-editor {
   opacity: 0.55;
+}
+
+.rule-row-controls .segmented {
+  align-self: center;
+  margin-left: auto;
 }
 
 /* ---------- Dock (footer) ---------- */

@@ -38,6 +38,10 @@ Chrome Web Store.
 
 ## Testing
 
-See the manual test checklist in the implementation plan for phases 3–5:
-request/response header set/append/remove, per-rule and global toggles,
-regex scoping, profile CRUD, and persistence across restarts.
+```sh
+npx playwright install chromium   # first time only
+npm test
+```
+
+Builds the extension, loads it into a real Chromium, and checks the headers
+that reach a local HTTP server. The same tests run on every pull request.

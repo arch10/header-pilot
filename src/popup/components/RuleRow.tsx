@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { FiAlertTriangle, FiChevronDown, FiX } from 'react-icons/fi';
 import type { HeaderRule, UrlPattern } from '../../types';
 import { PatternEditor } from './PatternEditor';
+import { SegmentedControl } from './SegmentedControl';
 
 interface Props {
   rule: HeaderRule;
@@ -92,26 +93,16 @@ export function RuleRow({
           </select>
           <FiChevronDown className="select-chevron" />
         </span>
-        <div className="scope-toggle">
-          <label className={`scope-chip ${rule.scope === 'all' ? 'active' : ''}`}>
-            <input
-              type="radio"
-              name={`scope-${rule.id}`}
-              checked={rule.scope === 'all'}
-              onChange={() => onUpdate({ scope: 'all' })}
-            />
-            All URLs
-          </label>
-          <label className={`scope-chip ${rule.scope === 'patterns' ? 'active' : ''}`}>
-            <input
-              type="radio"
-              name={`scope-${rule.id}`}
-              checked={rule.scope === 'patterns'}
-              onChange={() => onUpdate({ scope: 'patterns' })}
-            />
-            Patterns
-          </label>
-        </div>
+        <SegmentedControl
+          name={`target-${rule.id}`}
+          label="Header type"
+          value={rule.target}
+          options={[
+            { value: 'request', label: 'Request' },
+            { value: 'response', label: 'Response' },
+          ]}
+          onChange={(target) => onUpdate({ target })}
+        />
         <button type="button" className="delete-btn" onClick={onDelete} title="Delete rule">
           <FiX />
         </button>
@@ -146,6 +137,16 @@ export function RuleRow({
           <span>Not applied: {error}</span>
         </div>
       )}
+      <SegmentedControl
+        name={`scope-${rule.id}`}
+        label="Applies to"
+        value={rule.scope}
+        options={[
+          { value: 'all', label: 'All URLs' },
+          { value: 'patterns', label: 'Patterns' },
+        ]}
+        onChange={(scope) => onUpdate({ scope })}
+      />
       {rule.scope === 'patterns' && (
         <PatternEditor
           patterns={rule.patterns ?? []}
