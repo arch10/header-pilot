@@ -1,7 +1,7 @@
 import type { AppState, HeaderRule, Profile, UrlPattern } from '../types';
 import { isHeaderRule } from '../validation';
 
-function newRule(): HeaderRule {
+function newRule(pattern: string | null): HeaderRule {
   return {
     id: crypto.randomUUID(),
     enabled: true,
@@ -9,7 +9,9 @@ function newRule(): HeaderRule {
     operation: 'set',
     name: '',
     value: '',
-    scope: 'all',
+    ...(pattern
+      ? { scope: 'patterns', patterns: [{ value: pattern, isRegex: false }] }
+      : { scope: 'all' }),
   };
 }
 
@@ -35,8 +37,12 @@ function updateRuleWith(
   }));
 }
 
-export function addRule(state: AppState): { state: AppState; ruleId: string } {
-  const rule = newRule();
+/** Limits the rule to `pattern` if given, so headers aren't sent to every site by default. */
+export function addRule(
+  state: AppState,
+  pattern: string | null,
+): { state: AppState; ruleId: string } {
+  const rule = newRule(pattern);
   return {
     state: updateActiveProfile(state, (p) => ({ ...p, rules: [...p.rules, rule] })),
     ruleId: rule.id,

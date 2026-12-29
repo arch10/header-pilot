@@ -1,6 +1,7 @@
 import { updateState } from '../storage';
-import type { AppState, HeaderRule } from '../types';
+import type { AppState, HeaderRule, UrlPattern } from '../types';
 import { isHeaderRule } from '../validation';
+import { mergePatterns } from './mergePatterns';
 
 export const ALL_RESOURCE_TYPES: chrome.declarativeNetRequest.ResourceType[] = [
   chrome.declarativeNetRequest.ResourceType.MAIN_FRAME,
@@ -29,14 +30,32 @@ function buildConditionBase(): Pick<chrome.declarativeNetRequest.RuleCondition, 
   return { resourceTypes: ALL_RESOURCE_TYPES };
 }
 
-/**
- * Builds one DNR rule per pattern (or exactly one for scope === 'all'), allocating
- * fresh integer IDs starting at `startId`. Returns the rules plus the next free ID.
- */
-function buildDnrRulesForHeaderRule(
+function toCondition({ value, isRegex }: UrlPattern): chrome.declarativeNetRequest.RuleCondition {
+  return isRegex
+    ? { regexFilter: value, ...buildConditionBase() }
+    : { urlFilter: value, ...buildConditionBase() };
+}
+
+async function buildConditions(
+  rule: HeaderRule,
+): Promise<chrome.declarativeNetRequest.RuleCondition[]> {
+  if (rule.scope === 'all') return [toCondition({ value: '*', isRegex: false })];
+
+  const patterns = (rule.patterns ?? []).filter((pattern) => pattern.value !== '');
+  if (rule.operation === 'append' && patterns.length > 1) {
+    // A URL matching two DNR rules would get the value appended twice, so use a
+    // single rule where Chrome allows it. Repeating a set or remove is harmless.
+    const merged = await mergePatterns(patterns);
+    if (merged) return [toCondition({ value: merged, isRegex: true })];
+  }
+  return patterns.map(toCondition);
+}
+
+/** Allocates integer IDs from `startId`. Returns the DNR rules plus the next free ID. */
+async function buildDnrRulesForHeaderRule(
   rule: HeaderRule,
   startId: number,
-): { dnrRules: chrome.declarativeNetRequest.Rule[]; nextId: number } {
+): Promise<{ dnrRules: chrome.declarativeNetRequest.Rule[]; nextId: number }> {
   const headerInfo: chrome.declarativeNetRequest.ModifyHeaderInfo = {
     header: rule.name,
     operation: rule.operation,
@@ -50,19 +69,8 @@ function buildDnrRulesForHeaderRule(
       : { responseHeaders: [headerInfo] }),
   };
 
-  const conditions: chrome.declarativeNetRequest.RuleCondition[] =
-    rule.scope === 'all'
-      ? [{ urlFilter: '*', ...buildConditionBase() }]
-      : (rule.patterns ?? [])
-          .filter((pattern) => pattern.value !== '')
-          .map((pattern) =>
-            pattern.isRegex
-              ? { regexFilter: pattern.value, ...buildConditionBase() }
-              : { urlFilter: pattern.value, ...buildConditionBase() },
-          );
-
   let id = startId;
-  const dnrRules: chrome.declarativeNetRequest.Rule[] = conditions.map((condition) => ({
+  const dnrRules = (await buildConditions(rule)).map((condition) => ({
     id: id++,
     priority: 1,
     action,
@@ -139,7 +147,7 @@ export async function syncRules(state: AppState): Promise<SyncResult> {
     if (!rule.name) continue;
     if (rule.operation !== 'remove' && !rule.value) continue;
 
-    const { dnrRules, nextId: newNextId } = buildDnrRulesForHeaderRule(rule, nextId);
+    const { dnrRules, nextId: newNextId } = await buildDnrRulesForHeaderRule(rule, nextId);
     nextId = newNextId;
     pending.push(...dnrRules.map((dnrRule) => ({ ruleId: rule.id, dnrRule })));
   }

@@ -1,3 +1,4 @@
+import { readFile } from 'node:fs/promises';
 import { createServer, type RequestListener } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import path from 'node:path';
@@ -42,10 +43,12 @@ export class Extension {
   readonly popup: Page;
   readonly site: Page;
   readonly origin: string;
-  private readonly worker: Worker;
+  readonly worker: Worker;
+  private readonly profileDir: string;
 
-  constructor(worker: Worker, popup: Page, site: Page, origin: string) {
+  constructor(worker: Worker, popup: Page, site: Page, origin: string, profileDir: string) {
     this.worker = worker;
+    this.profileDir = profileDir;
     this.popup = popup;
     this.site = site;
     this.origin = origin;
@@ -63,46 +66,89 @@ export class Extension {
     );
   }
 
-  /** Replaces the active profile's rules and waits for the service worker to sync them. */
+  /**
+   * Replaces the active profile's rules and waits for the service worker to sync them.
+   * Takes the same lock as `updateState`, like every write in the extension.
+   */
   async setRules(rules: unknown[]): Promise<void> {
-    await this.worker.evaluate(async (rules) => {
-      const state = (await chrome.storage.local.get('appState')).appState as AppState;
-      state.profiles = [{ id: crypto.randomUUID(), name: 'Test', rules: rules as HeaderRule[] }];
-      state.activeProfileId = state.profiles[0].id;
-      state.globalEnabled = true;
-      // Every sync writes ruleErrors, so its return marks this sync as finished.
-      delete state.ruleErrors;
-      await chrome.storage.local.set({ appState: state });
-    }, rules);
+    await this.worker.evaluate(
+      (rules) =>
+        navigator.locks.request('appState', async () => {
+          const state = (await chrome.storage.local.get('appState')).appState as AppState;
+          const id = crypto.randomUUID();
+          state.profiles = [{ id, name: 'Test', rules: rules as HeaderRule[] }];
+          state.activeProfileId = id;
+          state.globalEnabled = true;
+          // Every sync writes ruleErrors, so its return marks this sync as finished.
+          delete state.ruleErrors;
+          await chrome.storage.local.set({ appState: state });
+        }),
+      rules,
+    );
     await expect.poll(async () => (await this.getState()).ruleErrors).toBeDefined();
   }
 
   /** Writes several states without waiting, so their syncs overlap. */
   async burst(values: string[]): Promise<void> {
-    await this.worker.evaluate(async (values) => {
-      const state = (await chrome.storage.local.get('appState')).appState as AppState;
-      const [first] = state.profiles[0].rules;
-      await Promise.all(
-        values.map((value) => {
-          state.profiles[0].rules = [{ ...first, value }];
-          return chrome.storage.local.set({ appState: state });
+    await this.worker.evaluate(
+      (values) =>
+        navigator.locks.request('appState', async () => {
+          const state = (await chrome.storage.local.get('appState')).appState as AppState;
+          const [first] = state.profiles[0].rules;
+          for (const value of values) {
+            state.profiles[0].rules = [{ ...first, value }];
+            await chrome.storage.local.set({ appState: state });
+          }
         }),
-      );
-    }, values);
+      values,
+    );
   }
 
   async openPopup(): Promise<void> {
     await this.popup.goto(`chrome-extension://${new URL(this.worker.url()).host}/index.html`);
   }
 
-  /** Loads a page and returns the request headers the server received. */
+  /**
+   * Opens the actual toolbar popup, runs `edit` in it, then clicks away at once.
+   * Playwright doesn't list extension popups, but a second CDP connection does.
+   */
+  async editInToolbarPopup(edit: (popup: Page) => Promise<void>): Promise<void> {
+    await this.site.bringToFront();
+    await this.worker.evaluate(() => chrome.action.openPopup());
+    const [port] = (await readFile(`${this.profileDir}/DevToolsActivePort`, 'utf8')).split('\n');
+    const browser = await chromium.connectOverCDP(`http://127.0.0.1:${port}`);
+    const popupUrl = await this.worker.evaluate(() => chrome.runtime.getURL('index.html'));
+    const popup = browser
+      .contexts()
+      .flatMap((c) => c.pages())
+      .find((p) => p.url() === popupUrl);
+    if (!popup) throw new Error('The toolbar popup did not open');
+    await edit(popup);
+    await this.site.mouse.click(5, 5);
+    await expect
+      .poll(() =>
+        this.worker.evaluate(
+          async () =>
+            (await chrome.runtime.getContexts({ contextTypes: ['POPUP' as never] })).length,
+        ),
+      )
+      .toBe(0);
+    await browser.close();
+  }
+
+  /** Loads a path (or full URL) and returns the request headers the server received. */
   async requestHeaders(pathname = '/'): Promise<Record<string, string | undefined>> {
-    const response = await this.site.goto(this.origin + pathname);
+    const response = await this.site.goto(new URL(pathname, this.origin).href);
     return response?.json();
   }
 
   async requestHeader(name: string, pathname?: string): Promise<string | undefined> {
     return (await this.requestHeaders(pathname))[name];
+  }
+
+  /** The same server under a different host name. */
+  get otherOrigin(): string {
+    return this.origin.replace('localhost', '127.0.0.1');
   }
 
   /** Response headers as page JavaScript sees them. */
@@ -117,16 +163,21 @@ export const test = base.extend<{ ext: Extension }>({
   ext: async ({}, use, testInfo) => {
     const server = createServer(echo);
     await new Promise<void>((resolve) => server.listen(0, resolve));
-    const context = await chromium.launchPersistentContext(testInfo.outputPath('profile'), {
+    const profileDir = testInfo.outputPath('profile');
+    const context = await chromium.launchPersistentContext(profileDir, {
       channel: 'chromium',
       viewport: { width: 380, height: 580 },
-      args: [`--disable-extensions-except=${DIST}`, `--load-extension=${DIST}`],
+      args: [
+        `--disable-extensions-except=${DIST}`,
+        `--load-extension=${DIST}`,
+        '--remote-debugging-port=0',
+      ],
     });
     const worker = context.serviceWorkers()[0] ?? (await context.waitForEvent('serviceworker'));
     const popup = await context.newPage();
     const site = await context.newPage();
     const { port } = server.address() as AddressInfo;
-    const ext = new Extension(worker, popup, site, `http://localhost:${port}`);
+    const ext = new Extension(worker, popup, site, `http://localhost:${port}`, profileDir);
     // onInstalled seeds the state and then syncs; tests must not race it.
     await expect.poll(async () => (await ext.getState())?.ruleErrors).toBeDefined();
 

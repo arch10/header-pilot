@@ -6,6 +6,7 @@ import { ExportImport } from './components/ExportImport';
 import { GlobalSwitch } from './components/GlobalSwitch';
 import { ProfileSelector } from './components/ProfileSelector';
 import { RuleList } from './components/RuleList';
+import { getCurrentTabPattern } from './currentTab';
 import { useAppState } from './hooks/useAppState';
 import * as ops from './stateOps';
 
@@ -18,12 +19,14 @@ export default function App({ initialState }: AppProps) {
   const [newRuleId, setNewRuleId] = useState<string | null>(null);
   const activeProfile = ops.getActiveProfile(state);
 
-  const handleAddRule = () =>
+  const handleAddRule = async () => {
+    const pattern = await getCurrentTabPattern();
     update((s) => {
-      const added = ops.addRule(s);
+      const added = ops.addRule(s, pattern);
       setNewRuleId(added.ruleId);
       return added.state;
     });
+  };
 
   return (
     <div className="popup">

@@ -63,6 +63,51 @@ test('matches regex patterns', async ({ ext }) => {
   expect(await ext.requestHeader('x-test', '/c')).toBeUndefined();
 });
 
+test.describe('appending with several patterns', () => {
+  const append = (values: [string, boolean][]) =>
+    rule({
+      name: 'x-forwarded-for',
+      operation: 'append',
+      value: '10.0.0.1',
+      scope: 'patterns',
+      patterns: values.map(([value, isRegex]) => ({ value, isRegex })),
+    });
+
+  test('appends once when they overlap', async ({ ext }) => {
+    await ext.setRules([
+      append([
+        [`|${ext.origin}/*`, false],
+        ['localhost', false],
+        ['/api/.+', true],
+      ]),
+    ]);
+    expect(await ext.requestHeader('x-forwarded-for', '/api/users')).toBe('10.0.0.1');
+    expect(await ext.requestHeader('x-forwarded-for', ext.otherOrigin)).toBeUndefined();
+  });
+
+  test('does not reach a lookalike URL for another host', async ({ ext }) => {
+    await ext.setRules([
+      append([
+        ['||localhost^', false],
+        ['||example.com^', false],
+      ]),
+    ]);
+    expect(await ext.requestHeader('x-forwarded-for')).toBe('10.0.0.1');
+    const lookalike = ext.otherOrigin.replace('http://', 'http://localhost@');
+    expect(await ext.requestHeader('x-forwarded-for', lookalike)).toBeUndefined();
+  });
+
+  test('still applies when there are too many to merge', async ({ ext }) => {
+    const others = Array.from(
+      { length: 8 },
+      (_, i) => [`|https://service-${i}.internal.example.com/*`, false] as [string, boolean],
+    );
+    await ext.setRules([append([...others, ['localhost', false]])]);
+    expect(await ext.requestHeader('x-forwarded-for')).toBe('10.0.0.1');
+    expect((await ext.getState()).ruleErrors).toEqual({});
+  });
+});
+
 test('ignores a damaged stored rule instead of blocking the sync', async ({ ext }) => {
   await ext.setRules([
     rule(),

@@ -58,8 +58,12 @@ mode) to actually exercise a change.
   - Syncs run through a promise queue in `index.ts`: overlapping syncs would
     allocate the same DNR IDs. It only orders in-flight work; it isn't state.
   - Patterns/rules with an empty name or value are filtered out before building
-    DNR rules rather than synced and left to error, so half-filled-in UI
-    state doesn't surface a scary error banner.
+    DNR rules rather than synced and left to error. `getMissingPart` in
+    `RuleRow.tsx` tells the user what is missing; keep the two in step.
+  - An `append` rule with several patterns is merged into one regex
+    (`mergePatterns.ts`) so overlapping patterns don't append twice. Chrome's
+    regex memory limit caps this at a few patterns, and `||domain` filters
+    can't be translated safely; those fall back to one DNR rule per pattern.
 - **Popup** (`src/popup/`): React UI that reads/writes `chrome.storage.local`
   directly through `useAppState()` (`src/popup/hooks/useAppState.ts`) and
   pure state-transform helpers in `src/popup/stateOps.ts`. The popup never
@@ -70,6 +74,14 @@ mode) to actually exercise a change.
   Whether a pattern is a regex is the user's explicit choice (`isRegex`);
   never infer it from the text, since `?` and `+` are normal in URLs.
   Imported data must pass `isHeaderRule` (`src/validation.ts`).
+  - Clicking away from the popup cuts it off from extension APIs before `blur`
+    or `pagehide` fire, so saving on close is impossible from the popup.
+    `useSaveOnClose` hands unsaved edits to the service worker over a port
+    instead. Any new text field needs it. Test it with `editInToolbarPopup`:
+    a popup page opened in a tab does not behave the same way.
+  - Patterns are saved on blur, never while typing: a half-typed `http` matches
+    every site and would leak the header.
+  - New rules are limited to the current tab's site, not all URLs.
 - **Styling**: single `src/popup/popup.css`, CSS custom properties for
   theming (light via `:root`, dark via `@media (prefers-color-scheme: dark)`).
   Solid blue accent (no gradients). The playfulness lives in the header (the

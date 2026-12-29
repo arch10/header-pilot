@@ -1,23 +1,15 @@
 import { useEffect, useRef, useState } from 'react';
 import { FiGlobe, FiPlus, FiX } from 'react-icons/fi';
 import type { UrlPattern } from '../../types';
+import { getCurrentTabPattern } from '../currentTab';
+import { useSaveOnClose } from '../hooks/useSaveOnClose';
 
 interface Props {
+  ruleId: string;
   patterns: UrlPattern[];
   onAdd: (value?: string) => void;
   onUpdate: (index: number, patch: Partial<UrlPattern>) => void;
   onDelete: (index: number) => void;
-}
-
-/** Convert a tab URL into a DNR-friendly urlFilter that matches the whole origin. */
-function urlToOriginPattern(rawUrl: string): string | null {
-  try {
-    const u = new URL(rawUrl);
-    if (u.protocol !== 'http:' && u.protocol !== 'https:') return null;
-    return `|${u.protocol}//${u.host}/*`;
-  } catch {
-    return null;
-  }
 }
 
 /** Only drives a hint: these are legal in a URL filter too, so never switch modes on them. */
@@ -34,10 +26,9 @@ async function getRegexError(regex: string): Promise<string | null> {
   }
 }
 
-export function PatternEditor({ patterns, onAdd, onUpdate, onDelete }: Props) {
+export function PatternEditor({ ruleId, patterns, onAdd, onUpdate, onDelete }: Props) {
   const handleAddCurrentTab = async () => {
-    const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
-    const pattern = tab?.url ? urlToOriginPattern(tab.url) : null;
+    const pattern = await getCurrentTabPattern();
     if (!pattern) {
       alert("Can't use this tab's URL as a pattern.");
       return;
@@ -54,6 +45,8 @@ export function PatternEditor({ patterns, onAdd, onUpdate, onDelete }: Props) {
           <PatternRow
             // biome-ignore lint/suspicious/noArrayIndexKey: patterns have no stable id in the data model
             key={index}
+            ruleId={ruleId}
+            index={index}
             pattern={pattern}
             onUpdate={(patch) => onUpdate(index, patch)}
             onDelete={() => onDelete(index)}
@@ -73,10 +66,14 @@ export function PatternEditor({ patterns, onAdd, onUpdate, onDelete }: Props) {
 }
 
 function PatternRow({
+  ruleId,
+  index,
   pattern,
   onUpdate,
   onDelete,
 }: {
+  ruleId: string;
+  index: number;
   pattern: UrlPattern;
   onUpdate: (patch: Partial<UrlPattern>) => void;
   onDelete: () => void;
@@ -107,6 +104,13 @@ function PatternRow({
       cancelled = true;
     };
   }, [local, isRegex]);
+
+  // Saved on blur, not while typing: a half-typed "http" would match every site.
+  useSaveOnClose(
+    local === pattern.value && isRegex === pattern.isRegex
+      ? null
+      : { type: 'pattern', ruleId, index, patch: { value: local, isRegex } },
+  );
 
   const commit = async (next: UrlPattern) => {
     // Clicking the toggle blurs the input first, so two commits can overlap; the

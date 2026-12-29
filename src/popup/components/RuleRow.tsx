@@ -1,6 +1,8 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef } from 'react';
 import { FiAlertTriangle, FiChevronDown, FiX } from 'react-icons/fi';
 import type { HeaderRule, UrlPattern } from '../../types';
+import { useDebouncedField } from '../hooks/useDebouncedField';
+import { useSaveOnClose } from '../hooks/useSaveOnClose';
 import { PatternEditor } from './PatternEditor';
 import { SegmentedControl } from './SegmentedControl';
 
@@ -15,37 +17,17 @@ interface Props {
   onDeletePattern: (index: number) => void;
 }
 
-function useDebouncedField(externalValue: string, commit: (value: string) => void, delay = 300) {
-  const [local, setLocal] = useState(externalValue);
-  const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const commitRef = useRef(commit);
-  commitRef.current = commit;
+const SENSITIVE_HEADER = /authorization|auth-|cookie|token|secret|api-?key/i;
 
-  useEffect(() => {
-    setLocal(externalValue);
-  }, [externalValue]);
-
-  useEffect(() => {
-    return () => {
-      if (timer.current) clearTimeout(timer.current);
-    };
-  }, []);
-
-  const onChange = (value: string) => {
-    setLocal(value);
-    if (timer.current) clearTimeout(timer.current);
-    timer.current = setTimeout(() => commitRef.current(value), delay);
-  };
-
-  const flush = () => {
-    if (timer.current) {
-      clearTimeout(timer.current);
-      timer.current = null;
-    }
-    commitRef.current(local);
-  };
-
-  return { local, onChange, flush };
+/** What a started but unfinished rule still needs; the sync engine skips these silently. */
+function getMissingPart(rule: HeaderRule): string | null {
+  const needsValue = rule.operation !== 'remove';
+  if (!rule.name) return needsValue && rule.value ? 'a header name' : null;
+  if (needsValue && !rule.value) return 'a value';
+  if (rule.scope === 'patterns' && rule.patterns?.length && rule.patterns.every((p) => !p.value)) {
+    return 'a URL pattern';
+  }
+  return null;
 }
 
 export function RuleRow({
@@ -61,6 +43,21 @@ export function RuleRow({
   const rowRef = useRef<HTMLDivElement>(null);
   const name = useDebouncedField(rule.name, (v) => onUpdate({ name: v }));
   const value = useDebouncedField(rule.value ?? '', (v) => onUpdate({ value: v }));
+
+  const missingPart = getMissingPart(rule);
+  const leaksToAllSites =
+    rule.scope === 'all' &&
+    rule.target === 'request' &&
+    rule.operation !== 'remove' &&
+    SENSITIVE_HEADER.test(rule.name);
+
+  const unsaved: Partial<HeaderRule> = {
+    ...(name.local !== rule.name && { name: name.local }),
+    ...(value.local !== (rule.value ?? '') && { value: value.local }),
+  };
+  useSaveOnClose(
+    Object.keys(unsaved).length > 0 ? { type: 'rule', ruleId: rule.id, patch: unsaved } : null,
+  );
 
   useEffect(() => {
     if (isNew) rowRef.current?.scrollIntoView({ block: 'nearest' });
@@ -131,6 +128,7 @@ export function RuleRow({
           />
         )}
       </div>
+      {missingPart && <div className="rule-missing">Not applied yet: add {missingPart}.</div>}
       {error && (
         <div className="rule-error" role="alert">
           <FiAlertTriangle />
@@ -147,8 +145,15 @@ export function RuleRow({
         ]}
         onChange={(scope) => onUpdate({ scope })}
       />
+      {leaksToAllSites && (
+        <div className="rule-warning">
+          <FiAlertTriangle />
+          <span>Sent to every site. Choose Patterns to limit it.</span>
+        </div>
+      )}
       {rule.scope === 'patterns' && (
         <PatternEditor
+          ruleId={rule.id}
           patterns={rule.patterns ?? []}
           onAdd={onAddPattern}
           onUpdate={onUpdatePattern}

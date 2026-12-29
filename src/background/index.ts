@@ -1,19 +1,21 @@
+import type { UnsavedEdit } from '../messages';
+import { updatePattern, updateRule } from '../popup/stateOps';
 import { getState, subscribe, updateState } from '../storage';
 import type { AppState } from '../types';
 import { resyncFromStorage } from './syncRules';
 
 const ICONS_ENABLED = {
-  16: 'public/icons/icon-16.png',
-  32: 'public/icons/icon-32.png',
-  48: 'public/icons/icon-48.png',
-  128: 'public/icons/icon-128.png',
+  16: '/icons/icon-16.png',
+  32: '/icons/icon-32.png',
+  48: '/icons/icon-48.png',
+  128: '/icons/icon-128.png',
 };
 
 const ICONS_DISABLED = {
-  16: 'public/icons/icon-16-disabled.png',
-  32: 'public/icons/icon-32-disabled.png',
-  48: 'public/icons/icon-48-disabled.png',
-  128: 'public/icons/icon-128-disabled.png',
+  16: '/icons/icon-16-disabled.png',
+  32: '/icons/icon-32-disabled.png',
+  48: '/icons/icon-48-disabled.png',
+  128: '/icons/icon-128-disabled.png',
 };
 
 /** Signature of the fields that actually affect which DNR rules should exist. */
@@ -23,6 +25,13 @@ function rulesSignature(state: AppState): string {
     activeProfileId: state.activeProfileId,
     profiles: state.profiles,
   });
+}
+
+function applyEdit(edit: UnsavedEdit): (state: AppState) => AppState {
+  return (state) =>
+    edit.type === 'rule'
+      ? updateRule(state, edit.ruleId, edit.patch)
+      : updatePattern(state, edit.ruleId, edit.index, edit.patch);
 }
 
 async function updateToolbarIcon(state: AppState): Promise<void> {
@@ -63,4 +72,15 @@ subscribe((newState, oldState) => {
     return;
   }
   void runSync();
+});
+
+// The popup holds a port open for as long as an edit is unsaved (see useSaveOnClose).
+chrome.runtime.onConnect.addListener((port) => {
+  let edit: UnsavedEdit | null = null;
+  port.onMessage.addListener((message: UnsavedEdit | null) => {
+    edit = message;
+  });
+  port.onDisconnect.addListener(() => {
+    if (edit) void updateState(applyEdit(edit));
+  });
 });

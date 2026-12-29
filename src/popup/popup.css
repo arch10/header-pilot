@@ -22,6 +22,8 @@
   --append-soft: #d3f5e5;
   --remove-text: #a83210;
   --remove-soft: #ffe5da;
+  --warn-text: #7a4500;
+  --warn-soft: #fff0d2;
   --danger: #c01c1c;
   --danger-soft: #fdeaea;
 
@@ -60,6 +62,8 @@
     --append-soft: #12372d;
     --remove-text: #ffb091;
     --remove-soft: #42241a;
+    --warn-text: #fbd08a;
+    --warn-soft: #3a2b12;
     --danger: #ff9d9d;
     --danger-soft: #3b1b21;
 
@@ -698,7 +702,19 @@ option {
   outline-offset: -2px;
 }
 
-.rule-error {
+.rule-missing {
+  padding: 0 12px;
+  color: var(--text-muted);
+  font-size: 12px;
+}
+
+/* Don't nag about the value while the user is still on their way to it. */
+.header-fields:focus-within + .rule-missing {
+  display: none;
+}
+
+.rule-error,
+.rule-warning {
   display: flex;
   gap: 8px;
   padding: 8px 12px;
@@ -708,7 +724,13 @@ option {
   font-size: 12px;
 }
 
-.rule-error svg {
+.rule-warning {
+  background: var(--warn-soft);
+  color: var(--warn-text);
+}
+
+.rule-error svg,
+.rule-warning svg {
   flex-shrink: 0;
   margin-top: 2px;
 }

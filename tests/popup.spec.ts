@@ -101,3 +101,84 @@ test('offers a repair when saved rules are damaged', async ({ ext }) => {
   await expect(ext.popup.locator('.rule-row')).toHaveCount(1);
   await expect(ext.popup.getByLabel('Header value')).toHaveValue('keep');
 });
+
+test('limits a new rule to the site in the current tab', async ({ ext }) => {
+  await ext.openPopup();
+  await ext.site.goto(ext.origin);
+  await ext.site.bringToFront();
+  await ext.popup.getByRole('button', { name: 'Add rule' }).dispatchEvent('click');
+  await expect(ext.popup.getByLabel('URL filter')).toHaveValue(`|${ext.origin}/*`);
+
+  await ext.popup.getByLabel('Header name').fill('x-new');
+  await ext.popup.getByLabel('Header value').fill('1');
+  await expect.poll(() => ext.requestHeader('x-new')).toBe('1');
+  expect(await ext.requestHeader('x-new', ext.otherOrigin)).toBeUndefined();
+});
+
+test('warns when a sensitive header goes to every site', async ({ ext }) => {
+  await ext.setRules([
+    rule({ name: 'Authorization' }),
+    rule({ name: 'Authorization', ...scopedTo('localhost') }),
+    rule({ name: 'Cookie', operation: 'remove' }),
+    rule({ name: 'x-debug' }),
+  ]);
+  await ext.openPopup();
+  const warning = ext.popup.getByText('Sent to every site');
+  await expect(warning).toHaveCount(1);
+  await ext.popup.locator('.rule-row').first().getByText('Patterns', { exact: true }).click();
+  await expect(warning).toHaveCount(0);
+});
+
+test('says what an unfinished rule is missing', async ({ ext }) => {
+  await ext.setRules([
+    rule({ value: '' }),
+    rule({ name: '' }),
+    rule(scopedTo('')),
+    rule({ operation: 'remove', value: '' }),
+  ]);
+  await ext.openPopup();
+  await expect(ext.popup.locator('.rule-missing')).toHaveText([
+    'Not applied yet: add a value.',
+    'Not applied yet: add a header name.',
+    'Not applied yet: add a URL pattern.',
+  ]);
+});
+
+test.describe('closing the toolbar popup mid-edit', () => {
+  test('keeps a value typed just before', async ({ ext }) => {
+    await ext.setRules([rule({ value: 'old' })]);
+    await ext.editInToolbarPopup((popup) => popup.getByLabel('Header value').fill('new-token'));
+    await expect.poll(() => ext.requestHeader('x-test')).toBe('new-token');
+  });
+
+  test('keeps a pattern that never lost focus', async ({ ext }) => {
+    await ext.setRules([rule(scopedTo(''))]);
+    await ext.editInToolbarPopup((popup) => popup.getByLabel('URL filter').fill('localhost'));
+    await expect.poll(() => ext.requestHeader('x-test')).toBe('on');
+  });
+
+  test('changes nothing when nothing was edited', async ({ ext }) => {
+    await ext.setRules([rule()]);
+    const before = await ext.getState();
+    await ext.editInToolbarPopup((popup) => popup.getByLabel('Header value').focus());
+    expect(await ext.getState()).toEqual(before);
+  });
+});
+
+test('is invisible to websites', async ({ ext }) => {
+  await ext.site.goto(ext.origin);
+  const icon = await ext.worker.evaluate(async () => {
+    const url = chrome.runtime.getURL('icons/icon-16-disabled.png');
+    return { url, exists: (await fetch(url)).ok };
+  });
+  expect(icon.exists).toBe(true);
+  const visible = await ext.site.evaluate(
+    (url) =>
+      fetch(url).then(
+        () => true,
+        () => false,
+      ),
+    icon.url,
+  );
+  expect(visible).toBe(false);
+});
