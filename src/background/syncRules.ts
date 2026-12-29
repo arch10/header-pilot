@@ -1,4 +1,4 @@
-import { setState } from '../storage';
+import { updateState } from '../storage';
 import type { AppState, HeaderRule } from '../types';
 import { isHeaderRule } from '../validation';
 
@@ -22,8 +22,7 @@ export function computeEffectiveRules(state: AppState): HeaderRule[] {
   if (!state.globalEnabled) return [];
   const activeProfile = state.profiles.find((p) => p.id === state.activeProfileId);
   if (!activeProfile) return [];
-  // Response-header modification is disabled for now — inert until re-enabled.
-  return activeProfile.rules.filter((r) => isHeaderRule(r) && r.enabled && r.target === 'request');
+  return activeProfile.rules.filter((r) => isHeaderRule(r) && r.enabled);
 }
 
 function buildConditionBase(): Pick<chrome.declarativeNetRequest.RuleCondition, 'resourceTypes'> {
@@ -171,5 +170,5 @@ export async function syncRules(state: AppState): Promise<SyncResult> {
  */
 export async function resyncFromStorage(state: AppState): Promise<AppState> {
   const result = await syncRules(state);
-  return setState(result);
+  return updateState((current) => ({ ...current, ...result }));
 }

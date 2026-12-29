@@ -1,5 +1,5 @@
 import { Component, type ReactNode } from 'react';
-import { getState, setState } from '../../storage';
+import { updateState } from '../../storage';
 import { removeInvalidRules } from '../stateOps';
 
 interface Props {
@@ -18,8 +18,7 @@ export class ErrorBoundary extends Component<Props, State> {
   }
 
   handleRepair = async () => {
-    const { profiles } = removeInvalidRules(await getState());
-    await setState({ profiles });
+    await updateState(removeInvalidRules);
     location.reload();
   };
 

@@ -1,4 +1,4 @@
-import { ensureSeeded, getState, subscribe } from '../storage';
+import { getState, subscribe, updateState } from '../storage';
 import type { AppState } from '../types';
 import { resyncFromStorage } from './syncRules';
 
@@ -44,7 +44,8 @@ function runSync(): Promise<void> {
 
 chrome.runtime.onInstalled.addListener(() => {
   void (async () => {
-    await ensureSeeded();
+    // getState falls back to defaults with random ids; store them so they stay stable.
+    await updateState((current) => current);
     await runSync();
   })();
 });
