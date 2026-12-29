@@ -70,10 +70,17 @@ mode) to actually exercise a change.
   Imported data must pass `isHeaderRule` (`src/validation.ts`).
 - **Styling**: single `src/popup/popup.css`, CSS custom properties for
   theming (light via `:root`, dark via `@media (prefers-color-scheme: dark)`).
-  Solid blue accent (no gradients). Entrance animations
-  (`@keyframes fade-slide-in`, `pulse`) are gated behind
-  `@media (prefers-reduced-motion: no-preference)`; small button/toggle
-  press-scale feedback is not gated (considered non-disorienting).
+  Solid blue accent (no gradients). The playfulness lives in the header (the
+  "sky": the rocket flies while active, parks upright when paused, launches
+  when switched on); keep rule cards calm and compact. Operations are
+  color-coded: set blue, append green, remove orange.
+  - All `@keyframes` animations are gated behind
+    `@media (prefers-reduced-motion: no-preference)`; small button
+    press-scale feedback is not gated (considered non-disorienting).
+  - The header and the bottom dock (Add rule, export/import) stay put while
+    `.popup-scroll` scrolls. When paused, body and dock are `inert`.
+  - The header's "N rules live" count comes from `dnrRuleMap`, so it reports
+    what Chrome accepted, not what is ticked.
 
 ## Conventions
 

@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { FiCopy, FiEdit2, FiLayers, FiPlus, FiTrash2 } from 'react-icons/fi';
+import { FiChevronDown, FiCopy, FiEdit2, FiLayers, FiPlus, FiTrash2 } from 'react-icons/fi';
 import type { Profile } from '../../types';
 
 interface Props {
@@ -61,6 +61,7 @@ export function ProfileSelector({
           <FiLayers className="profile-select-icon" />
           <select
             className="profile-select"
+            aria-label="Profile"
             value={activeProfileId}
             onChange={(e) => onSwitch(e.target.value)}
           >
@@ -70,6 +71,7 @@ export function ProfileSelector({
               </option>
             ))}
           </select>
+          <FiChevronDown className="select-chevron" />
         </div>
       )}
       <div className="profile-actions">

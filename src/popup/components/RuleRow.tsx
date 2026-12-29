@@ -1,11 +1,12 @@
 import { useEffect, useRef, useState } from 'react';
-import { FiX } from 'react-icons/fi';
+import { FiAlertTriangle, FiChevronDown, FiX } from 'react-icons/fi';
 import type { HeaderRule, UrlPattern } from '../../types';
 import { PatternEditor } from './PatternEditor';
 
 interface Props {
   rule: HeaderRule;
   error?: string;
+  isNew: boolean;
   onUpdate: (patch: Partial<HeaderRule>) => void;
   onDelete: () => void;
   onAddPattern: (value?: string) => void;
@@ -49,36 +50,80 @@ function useDebouncedField(externalValue: string, commit: (value: string) => voi
 export function RuleRow({
   rule,
   error,
+  isNew,
   onUpdate,
   onDelete,
   onAddPattern,
   onUpdatePattern,
   onDeletePattern,
 }: Props) {
+  const rowRef = useRef<HTMLDivElement>(null);
   const name = useDebouncedField(rule.name, (v) => onUpdate({ name: v }));
   const value = useDebouncedField(rule.value ?? '', (v) => onUpdate({ value: v }));
 
+  useEffect(() => {
+    if (isNew) rowRef.current?.scrollIntoView({ block: 'nearest' });
+  }, [isNew]);
+
   return (
-    <div className={`rule-row ${rule.enabled ? '' : 'rule-row-disabled'}`}>
-      <div className="rule-row-main">
+    <div
+      ref={rowRef}
+      className={`rule-row ${rule.enabled ? '' : 'rule-row-disabled'} ${isNew ? 'rule-row-new' : ''}`}
+    >
+      <div className="rule-row-controls">
         <input
           type="checkbox"
+          className="mini-switch"
           checked={rule.enabled}
           onChange={(e) => onUpdate({ enabled: e.target.checked })}
+          aria-label="Enable this rule"
           title="Enable this rule"
         />
-        <select
-          className="operation-select"
-          value={rule.operation}
-          onChange={(e) => onUpdate({ operation: e.target.value as HeaderRule['operation'] })}
-        >
-          <option value="set">set</option>
-          <option value="append">append</option>
-          <option value="remove">remove</option>
-        </select>
+        <span className={`operation operation-${rule.operation}`}>
+          <select
+            className="operation-select"
+            aria-label="Operation"
+            value={rule.operation}
+            onChange={(e) => onUpdate({ operation: e.target.value as HeaderRule['operation'] })}
+          >
+            <option value="set">Set</option>
+            <option value="append">Append</option>
+            <option value="remove">Remove</option>
+          </select>
+          <FiChevronDown className="select-chevron" />
+        </span>
+        <div className="scope-toggle">
+          <label className={`scope-chip ${rule.scope === 'all' ? 'active' : ''}`}>
+            <input
+              type="radio"
+              name={`scope-${rule.id}`}
+              checked={rule.scope === 'all'}
+              onChange={() => onUpdate({ scope: 'all' })}
+            />
+            All URLs
+          </label>
+          <label className={`scope-chip ${rule.scope === 'patterns' ? 'active' : ''}`}>
+            <input
+              type="radio"
+              name={`scope-${rule.id}`}
+              checked={rule.scope === 'patterns'}
+              onChange={() => onUpdate({ scope: 'patterns' })}
+            />
+            Patterns
+          </label>
+        </div>
+        <button type="button" className="delete-btn" onClick={onDelete} title="Delete rule">
+          <FiX />
+        </button>
+      </div>
+      <div className="header-fields">
         <input
           className="header-name-input"
           placeholder="Header name"
+          aria-label="Header name"
+          spellCheck={false}
+          // biome-ignore lint/a11y/noAutofocus: user just clicked "Add rule"; typing the name is the next step
+          autoFocus={isNew}
           value={name.local}
           onChange={(e) => name.onChange(e.target.value)}
           onBlur={name.flush}
@@ -87,40 +132,20 @@ export function RuleRow({
           <input
             className="header-value-input"
             placeholder="Value"
+            aria-label="Header value"
+            spellCheck={false}
             value={value.local}
             onChange={(e) => value.onChange(e.target.value)}
             onBlur={value.flush}
           />
         )}
-        <button type="button" className="delete-btn" onClick={onDelete} title="Delete rule">
-          <FiX />
-        </button>
       </div>
       {error && (
         <div className="rule-error" role="alert">
-          Not applied: {error}
+          <FiAlertTriangle />
+          <span>Not applied: {error}</span>
         </div>
       )}
-      <div className="scope-toggle">
-        <label className={`scope-chip ${rule.scope === 'all' ? 'active' : ''}`}>
-          <input
-            type="radio"
-            name={`scope-${rule.id}`}
-            checked={rule.scope === 'all'}
-            onChange={() => onUpdate({ scope: 'all' })}
-          />
-          All URLs
-        </label>
-        <label className={`scope-chip ${rule.scope === 'patterns' ? 'active' : ''}`}>
-          <input
-            type="radio"
-            name={`scope-${rule.id}`}
-            checked={rule.scope === 'patterns'}
-            onChange={() => onUpdate({ scope: 'patterns' })}
-          />
-          Patterns
-        </label>
-      </div>
       {rule.scope === 'patterns' && (
         <PatternEditor
           patterns={rule.patterns ?? []}

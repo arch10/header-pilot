@@ -1,11 +1,11 @@
-import { FiInbox, FiPlus } from 'react-icons/fi';
 import type { HeaderRule, UrlPattern } from '../../types';
+import { Logo } from './Logo';
 import { RuleRow } from './RuleRow';
 
 interface Props {
   rules: HeaderRule[];
   ruleErrors: Record<string, string>;
-  onAddRule: () => void;
+  newRuleId: string | null;
   onUpdateRule: (ruleId: string, patch: Partial<HeaderRule>) => void;
   onDeleteRule: (ruleId: string) => void;
   onAddPattern: (ruleId: string, value?: string) => void;
@@ -16,7 +16,7 @@ interface Props {
 export function RuleList({
   rules,
   ruleErrors,
-  onAddRule,
+  newRuleId,
   onUpdateRule,
   onDeleteRule,
   onAddPattern,
@@ -27,14 +27,18 @@ export function RuleList({
     <div className="rule-list">
       {rules.length === 0 ? (
         <div className="empty-state">
-          <FiInbox className="empty-state-icon" />
-          <span>No rules yet — add one to get started</span>
+          <span className="launchpad" aria-hidden="true">
+            <Logo />
+          </span>
+          <strong>Ready for takeoff</strong>
+          <span>Add a rule and its header rides along with your next request.</span>
         </div>
       ) : (
         rules.map((rule) => (
           <RuleRow
             key={rule.id}
             rule={rule}
+            isNew={rule.id === newRuleId}
             error={ruleErrors[rule.id]}
             onUpdate={(patch) => onUpdateRule(rule.id, patch)}
             onDelete={() => onDeleteRule(rule.id)}
@@ -44,9 +48,6 @@ export function RuleList({
           />
         ))
       )}
-      <button type="button" className="add-rule-btn" onClick={onAddRule}>
-        <FiPlus /> Add rule
-      </button>
     </div>
   );
 }

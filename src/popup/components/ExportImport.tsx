@@ -75,10 +75,10 @@ export function ExportImport({ profiles, onImport }: Props) {
 
   return (
     <div className="export-import">
-      <button type="button" onClick={handleExport}>
+      <button type="button" onClick={handleExport} title="Export profiles">
         <FiDownload /> Export
       </button>
-      <button type="button" onClick={handleImportClick}>
+      <button type="button" onClick={handleImportClick} title="Import profiles">
         <FiUpload /> Import
       </button>
       <input

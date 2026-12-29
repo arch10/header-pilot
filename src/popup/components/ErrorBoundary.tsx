@@ -34,7 +34,7 @@ export class ErrorBoundary extends Component<Props, State> {
           rest.
         </span>
         <code>{error.message}</code>
-        <button type="button" className="add-rule-btn" onClick={this.handleRepair}>
+        <button type="button" className="primary-btn" onClick={this.handleRepair}>
           Repair and reload
         </button>
       </div>

@@ -48,7 +48,7 @@ export function PatternEditor({ patterns, onAdd, onUpdate, onDelete }: Props) {
   return (
     <div className="pattern-editor">
       {patterns.length === 0 ? (
-        <div className="pattern-empty">No patterns yet — requests won't match.</div>
+        <div className="pattern-empty">No patterns yet, so this rule won't match anything.</div>
       ) : (
         patterns.map((pattern, index) => (
           <PatternRow
@@ -127,11 +127,15 @@ function PatternRow({
           className="pattern-input"
           placeholder={isRegex ? 'e.g. ^https://api\\.example\\.com/' : 'e.g. *://*.example.com/*'}
           aria-label={isRegex ? 'URL regex' : 'URL filter'}
+          spellCheck={false}
           value={local}
           onChange={(e) => setLocal(e.target.value)}
           onBlur={(e) => commit({ value: e.target.value, isRegex })}
         />
-        <label className="pattern-regex-toggle" title="Treat this pattern as an RE2 regex">
+        <label
+          className={`pattern-regex-toggle ${isRegex ? 'active' : ''}`}
+          title="Treat this pattern as an RE2 regex"
+        >
           <input
             type="checkbox"
             checked={isRegex}
