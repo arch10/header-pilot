@@ -109,7 +109,10 @@ export class Extension {
   }
 
   /**
-   * Opens the actual toolbar popup, runs `edit` in it, then clicks away at once.
+   * Opens the actual toolbar popup, runs `edit` in it, then switches tab to
+   * close it at once. Clicking the page would also close it, but only if the
+   * browser window has OS focus, which CI runners don't guarantee.
+   *
    * Playwright doesn't list extension popups, but a second CDP connection does.
    */
   async editInToolbarPopup(edit: (popup: Page) => Promise<void>): Promise<void> {
@@ -124,7 +127,7 @@ export class Extension {
       .find((p) => p.url() === popupUrl);
     if (!popup) throw new Error('The toolbar popup did not open');
     await edit(popup);
-    await this.site.mouse.click(5, 5);
+    await this.popup.bringToFront();
     await expect
       .poll(() =>
         this.worker.evaluate(
