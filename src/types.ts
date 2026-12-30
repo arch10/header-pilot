@@ -34,6 +34,8 @@ export interface AppState {
   dnrRuleMap: Record<string, number[]>;
   nextDnrRuleId: number; // monotonically increasing integer allocator for DNR ids
   lastSyncError: string | null;
+  // App rule id -> why Chrome rejected it. Written by the sync engine; absent until the first sync.
+  ruleErrors?: Record<string, string>;
 }
 
 export const CURRENT_SCHEMA_VERSION = 1;

@@ -1,6 +1,7 @@
 import { useRef } from 'react';
 import { FiDownload, FiUpload } from 'react-icons/fi';
 import { CURRENT_SCHEMA_VERSION, type Profile } from '../../types';
+import { isHeaderRule } from '../../validation';
 
 interface Props {
   profiles: Profile[];
@@ -20,7 +21,8 @@ function isProfileArray(value: unknown): value is Profile[] {
         p &&
         typeof p === 'object' &&
         typeof (p as Profile).name === 'string' &&
-        Array.isArray((p as Profile).rules),
+        Array.isArray((p as Profile).rules) &&
+        (p as Profile).rules.every(isHeaderRule),
     )
   );
 }
@@ -73,10 +75,10 @@ export function ExportImport({ profiles, onImport }: Props) {
 
   return (
     <div className="export-import">
-      <button type="button" onClick={handleExport}>
+      <button type="button" onClick={handleExport} title="Export profiles">
         <FiDownload /> Export
       </button>
-      <button type="button" onClick={handleImportClick}>
+      <button type="button" onClick={handleImportClick} title="Import profiles">
         <FiUpload /> Import
       </button>
       <input

@@ -1,17 +1,16 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
-import { getState, replaceState, subscribe } from '../../storage';
+import { useCallback, useEffect, useState } from 'react';
+import { subscribe, updateState } from '../../storage';
 import type { AppState } from '../../types';
 
 /**
  * Keeps the popup in sync with chrome.storage.local. The popup never keeps
- * state that can diverge from storage: every mutation is applied via `update`,
- * which re-reads storage before writing so writes from the same popup instance
- * never race each other. Callers pass `initialState` (preloaded in main.tsx)
- * so the first render already has final content — no loading flash.
+ * state that can diverge from storage: every mutation goes through `update`,
+ * and the UI re-renders from the resulting storage event. Callers pass
+ * `initialState` (preloaded in main.tsx) so the first render already has final
+ * content — no loading flash.
  */
 export function useAppState(initialState: AppState) {
   const [state, setState] = useState<AppState>(initialState);
-  const pendingWrite = useRef<Promise<void>>(Promise.resolve());
 
   useEffect(() => {
     const unsubscribe = subscribe((newState) => {
@@ -21,9 +20,7 @@ export function useAppState(initialState: AppState) {
   }, []);
 
   const update = useCallback((updater: (current: AppState) => AppState) => {
-    pendingWrite.current = pendingWrite.current
-      .then(() => getState())
-      .then((current) => replaceState(updater(current)));
+    void updateState(updater);
   }, []);
 
   return { state, update };

@@ -41,22 +41,17 @@ export async function getState(): Promise<AppState> {
   return migrate(stored);
 }
 
-export async function setState(partial: Partial<AppState>): Promise<AppState> {
-  const current = await getState();
-  const next: AppState = { ...current, ...partial };
-  await chrome.storage.local.set({ [STORAGE_KEY]: next });
-  return next;
-}
-
-export async function replaceState(next: AppState): Promise<void> {
-  await chrome.storage.local.set({ [STORAGE_KEY]: next });
-}
-
-export async function ensureSeeded(): Promise<void> {
-  const result = await chrome.storage.local.get(STORAGE_KEY);
-  if (!result[STORAGE_KEY]) {
-    await chrome.storage.local.set({ [STORAGE_KEY]: createDefaultState() });
-  }
+/**
+ * The only way to change stored state. The popup and the service worker both
+ * rewrite the whole object, so without a lock shared between them, one could
+ * overwrite a change the other made between its read and its write.
+ */
+export function updateState(updater: (current: AppState) => AppState): Promise<AppState> {
+  return navigator.locks.request(STORAGE_KEY, async () => {
+    const next = updater(await getState());
+    await chrome.storage.local.set({ [STORAGE_KEY]: next });
+    return next;
+  });
 }
 
 export function subscribe(
